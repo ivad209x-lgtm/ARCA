@@ -27,31 +27,19 @@
   </nav>
   <div class="navtitle">SISTEMA</div>
   <nav class="nav"><button data-page="settings"><span class="ico">⚙</span>Configurações</button></nav>
-  <div class="demo">🟡 <b>MODO DEMONSTRAÇÃO</b><br><span>Os valores simulados são usados somente enquanto o Firebase não fornece dados.</span></div>
 </aside>
 
 <main>
- <div class="top"><div style="display:flex;gap:10px;align-items:center"><button class="hamb" id="hamb">☰</button><span class="crumb">ARCA / <span id="crumb">DASHBOARD</span></span></div><div class="topright"><span class="pill">🕒 <span id="clock">--:--:--</span></span><span class="pill">🔋 <span id="topBattery">78%</span></span><span class="pill online">● SISTEMA ONLINE</span></div></div>
+ <div class="top"><div style="display:flex;gap:10px;align-items:center"><button class="hamb" id="hamb">☰</button><span class="crumb">ARCA / <span id="crumb">DASHBOARD</span></span></div><div class="topright"><span class="pill">🕒 <span id="clock">--:--:--</span></span><span class="pill">🔋 <span id="topBattery">--</span></span><span class="pill online">● AGUARDANDO DADOS</span></div></div>
 
-
-  <div class="card connection-panel" id="connectionPanel">
-   <div>
-    <div class="label">CONEXÃO DE DADOS</div>
-    <b id="connectionStatus">MODO DEMONSTRAÇÃO</b>
-    <span class="sub" id="connectionDetail">Aguardando conexão com o ESP32.</span>
-   </div>
-   <div class="connection-actions">
-    <button class="btn" id="demoBtn">Dados de teste</button>
-   </div>
-  </div>
 
  <section class="page active" id="page-dashboard">
   <div class="title"><div><div class="label">VISÃO GERAL</div><h1>Central de Monitoramento</h1><p>Acompanhe o robô, a qualidade da água e a operação de coleta.</p></div><div class="actions"><button class="btn primary" onclick="showPage('robot')">Abrir robô →</button></div></div>
   <div class="grid kpi">
-   <div class="card"><div class="label">Bateria</div><div class="value" id="batteryValue">78%</div><div class="sub ok">● Boa</div><div class="progress"><i style="width:78%"></i></div></div>
-   <div class="card"><div class="label">Temperatura</div><div class="value" id="temperatureValue">24,3 °C</div><div class="sub">↓ 0,4 °C nas últimas 2h</div></div>
-   <div class="card"><div class="label">pH</div><div class="value" id="phValue">7,2</div><div class="sub ok">● NORMAL</div></div>
-   <div class="card"><div class="label">Turbidez</div><div class="value" id="turbidityValue">1,8 NTU</div><div class="sub ok">● NORMAL</div></div>
+   <div class="card"><div class="label">Bateria</div><div class="value" id="batteryValue">--</div><div class="sub ok">● Boa</div><div class="progress"><i style="width:78%"></i></div></div>
+   <div class="card"><div class="label">Temperatura</div><div class="value" id="temperatureValue">-- °C</div><div class="sub">↓ 0,4 °C nas últimas 2h</div></div>
+   <div class="card"><div class="label">pH</div><div class="value" id="phValue">--</div><div class="sub ok">● NORMAL</div></div>
+   <div class="card"><div class="label">Turbidez</div><div class="value" id="turbidityValue">-- NTU</div><div class="sub ok">● NORMAL</div></div>
    <div class="card"><div class="label">TDS</div><div class="value" id="tdsValue">-- ppm</div><div class="sub">Sólidos dissolvidos</div></div>
    <div class="card"><div class="label">Turbidez ADC</div><div class="value" id="turbidityAdcValue">--</div><div class="sub">Leitura bruta do sensor</div></div>
   </div>
@@ -75,9 +63,9 @@
  <section class="page" id="page-water">
   <div class="title"><div><div class="label">SENSORES</div><h1>Qualidade da Água</h1><p>Leituras ambientais e indicadores de condição.</p></div></div>
   <div class="grid sensor-grid">
-   <div class="card sensor"><div class="label">Temperatura</div><div class="value">24,3 °C</div><div class="range"><i style="width:48%"></i></div><div class="sub">Mín 20° · Máx 60° · <span class="ok">NORMAL</span></div></div>
-   <div class="card sensor"><div class="label">pH</div><div class="value">7,2</div><div class="range"><i style="width:51%"></i></div><div class="sub">Faixa 6,0–9,5 · <span class="ok">NORMAL</span></div></div>
-   <div class="card sensor"><div class="label">Turbidez</div><div class="value">1,8 NTU</div><div class="range"><i style="width:26%"></i></div><div class="sub">Referência &lt; 5 NTU · <span class="ok">NORMAL</span></div></div>
+   <div class="card sensor"><div class="label">Temperatura</div><div class="value">-- °C</div><div class="range"><i style="width:48%"></i></div><div class="sub">Mín 20° · Máx 60° · <span class="ok">NORMAL</span></div></div>
+   <div class="card sensor"><div class="label">pH</div><div class="value">--</div><div class="range"><i style="width:51%"></i></div><div class="sub">Faixa 6,0–9,5 · <span class="ok">NORMAL</span></div></div>
+   <div class="card sensor"><div class="label">Turbidez</div><div class="value">-- NTU</div><div class="range"><i style="width:26%"></i></div><div class="sub">Referência &lt; 5 NTU · <span class="ok">NORMAL</span></div></div>
    <div class="card sensor"><div class="label">TDS</div><div class="value">-- ppm</div><div class="range"><i style="width:0%"></i></div><div class="sub">Sólidos dissolvidos · <span class="ok">LEITURA</span></div></div>
    <div class="card sensor"><div class="label">Turbidez ADC</div><div class="value" id="turbidityAdcValue">--</div><div class="range"><i style="width:0%"></i></div><div class="sub">Leitura bruta · <span class="ok">LEITURA</span></div></div>
    <div class="card sensor"><div class="label">Turbidez tensão</div><div class="value" id="turbidityVoltageValue">-- V</div><div class="range"><i style="width:0%"></i></div><div class="sub">Tensão lida pelo ESP32</div></div>
@@ -115,7 +103,7 @@
     <div class="head"><b>Telemetria</b><span class="tag">ONLINE</span></div>
     <div class="statusrow"><span>Modo</span><b>AUTÔNOMO</b></div>
     <div class="statusrow"><span>Velocidade</span><b id="gpsSpeedValue">0,7 m/s</b></div>
-    <div class="statusrow"><span>Bateria</span><b class="ok" id="robotBattery">78%</b></div>
+    <div class="statusrow"><span>Bateria</span><b class="ok" id="robotBattery">--</b></div>
     <div class="statusrow"><span>Temp. interna</span><b id="internalTemp">31 °C</b></div>
     <div class="statusrow"><span>Compartimento</span><b id="compartmentValue">64%</b></div>
     <div class="statusrow"><span>GPS</span><span class="tag">Conectado</span></div>
@@ -172,3 +160,4 @@
   <script type="module" src="script.js"></script>
 </body>
 </html>
+
