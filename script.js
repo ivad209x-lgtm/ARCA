@@ -43,47 +43,7 @@ console.log("Firebase inicializado no ARCA.");
 
 let socket = null;
 
-let demoTimer = null;
-
-let firebaseRecebeuDados = false;
-
 let lastTelemetry = null;
-
-
-// ============================================================
-// 3. DADOS DE DEMONSTRAÇÃO
-// ============================================================
-
-const demoTelemetry = {
-
-    robot: {
-        battery: 78,
-        speed: 0.7,
-        internalTemp: 31,
-        compartment: 64,
-        mode: "AUTÔNOMO"
-    },
-
-    water: {
-        temperature: 24.3,
-        ph: 7.2,
-        turbidity: 1.8,
-        oxygen: 6.4,
-        conductivity: 320,
-        orp: 680,
-        chlorine: 0.35,
-        fluoride: 0.7
-    },
-
-    gps: {
-        lat: -23.5505,
-        lon: -46.6333,
-        speed: 0.7,
-        distance: 2.4,
-        satellites: 9
-    }
-
-};
 
 
 // ============================================================
@@ -91,48 +51,13 @@ const demoTelemetry = {
 // ============================================================
 
 const history = {
-
-    tds: [
-        0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0
-    ],
-
-    temperature: [
-        23.9, 24.0, 24.1, 24.0,
-        24.2, 24.1, 24.2, 24.1,
-        24.2, 24.3, 24.2, 24.3
-    ],
-
-    ph: [
-        7.1, 7.2, 7.2, 7.1,
-        7.3, 7.2, 7.2, 7.1,
-        7.2, 7.2, 7.3, 7.2
-    ],
-
-    turbidity: [
-        2.1, 2.0, 1.9, 1.9,
-        1.8, 1.9, 1.7, 1.8,
-        1.8, 1.7, 1.8, 1.8
-    ],
-
-    oxygen: [
-        6.0, 6.1, 6.2, 6.1,
-        6.3, 6.2, 6.4, 6.3,
-        6.4, 6.3, 6.4, 6.4
-    ],
-
-    conductivity: [
-        310, 315, 318, 316,
-        320, 319, 321, 318,
-        322, 320, 321, 320
-    ],
-
-    orp: [
-        650, 658, 665, 660,
-        670, 672, 678, 675,
-        680, 678, 681, 680
-    ]
-
+    tds: [],
+    temperature: [],
+    ph: [],
+    turbidity: [],
+    oxygen: [],
+    conductivity: [],
+    orp: []
 };
 
 
@@ -1521,112 +1446,6 @@ document.getElementById(
 
 
 // ============================================================
-// 18. MODO DEMONSTRAÇÃO
-// ============================================================
-
-function startDemo() {
-
-    stopDemo();
-
-
-    updateTelemetry(
-        demoTelemetry
-    );
-
-
-    setConnection(
-        "MODO DEMONSTRAÇÃO",
-        "Valores simulados para testar a interface.",
-        false
-    );
-
-
-    demoTimer =
-        setInterval(
-            () => {
-
-                // Se o Firebase já estiver
-                // fornecendo dados reais,
-                // não substituímos esses dados.
-
-                if (
-                    firebaseRecebeuDados
-                ) {
-
-                    return;
-
-                }
-
-
-                const data =
-                    JSON.parse(
-                        JSON.stringify(
-                            demoTelemetry
-                        )
-                    );
-
-
-                data.water.temperature +=
-                    (Math.random() - 0.5) * 0.2;
-
-
-                data.water.ph +=
-                    (Math.random() - 0.5) * 0.04;
-
-
-                data.water.turbidity +=
-                    (Math.random() - 0.5) * 0.15;
-
-
-                data.water.temperature =
-                    Math.max(
-                        0,
-                        data.water.temperature
-                    );
-
-
-                data.water.ph =
-                    Math.max(
-                        0,
-                        data.water.ph
-                    );
-
-
-                data.water.turbidity =
-                    Math.max(
-                        0,
-                        data.water.turbidity
-                    );
-
-
-                updateTelemetry(
-                    data
-                );
-
-            },
-
-            1000
-        );
-
-}
-
-
-function stopDemo() {
-
-    if (demoTimer) {
-
-        clearInterval(
-            demoTimer
-        );
-
-    }
-
-    demoTimer = null;
-
-}
-
-
-// ============================================================
 // 19. FIREBASE - RECEBER DADOS
 // ============================================================
 
@@ -1679,13 +1498,6 @@ async function iniciarFirebase() {
                     return;
 
                 }
-
-
-                firebaseRecebeuDados =
-                    true;
-
-
-                stopDemo();
 
 
                 updateTelemetry(
@@ -1905,25 +1717,6 @@ if (emergency) {
         };
 
 }
-
-
-// ============================================================
-// 26. BOTÃO DADOS DE TESTE
-// ============================================================
-
-document.getElementById(
-    "demoBtn"
-)?.addEventListener(
-    "click",
-    () => {
-
-        firebaseRecebeuDados =
-            false;
-
-        startDemo();
-
-    }
-);
 
 
 // ============================================================
