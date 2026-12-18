@@ -47,10 +47,11 @@ let lastTelemetry = null;
 
 
 // ============================================================
-// 4. HISTÓRICO DOS GRÁFICOS
+// 4. HISTÓRICO DOS GRÁFICOS - TEMPO LOCAL REAL
 // ============================================================
 
 const history = {
+    labels: [],
     tds: [],
     temperature: [],
     ph: [],
@@ -60,22 +61,21 @@ const history = {
     orp: []
 };
 
+// Guarda até 1000 pontos de leitura
+const MAX_HISTORY = 1000;
 
-const labels24 = [
-    "00h",
-    "02h",
-    "04h",
-    "06h",
-    "08h",
-    "10h",
-    "12h",
-    "14h",
-    "16h",
-    "18h",
-    "20h",
-    "22h"
-];
+// Evita duplicar valores caso o Firebase dispare
+// uma atualização sem alteração dos sensores
+let lastReadingKey = null;
 
+// Formata a hora local do computador
+function getLocalTime() {
+    return new Date().toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+    });
+}
 
 // ============================================================
 // 5. FUNÇÕES AUXILIARES
@@ -951,293 +951,198 @@ function atualizarSensorAgua(index, value) {
 
 
 // ============================================================
-// 13. HISTÓRICO
+// 13. HISTÓRICO DE LEITURAS RECEBIDAS
 // ============================================================
 
 function adicionarHistorico(water) {
 
-    if (
-        water.temperature !== undefined
-    ) {
+    const valores = {
+        temperature: water.temperature,
+        ph: water.ph,
+        turbidity: water.turbidity,
+        tds: water.tds,
+        oxygen: water.oxygen,
+        conductivity: water.conductivity,
+        orp: water.orp
+    };
 
-        history.temperature.push(
-            Number(water.temperature)
-        );
+    // Cria uma chave com os valores atuais dos sensores
+    const readingKey = JSON.stringify(valores);
 
-        history.temperature =
-            history.temperature.slice(-12);
-
+    // Evita adicionar novamente uma leitura idêntica
+    if (readingKey === lastReadingKey) {
+        return;
     }
 
+    lastReadingKey = readingKey;
 
-    if (
-        water.ph !== undefined
-    ) {
+    // Registra o horário local da recepção
+    history.labels.push(getLocalTime());
 
-        history.ph.push(
-            Number(water.ph)
-        );
+    // Adiciona os valores recebidos
+    Object.keys(valores).forEach(sensor => {
 
-        history.ph =
-            history.ph.slice(-12);
+        if (valores[sensor] !== undefined &&
+            valores[sensor] !== null &&
+            !Number.isNaN(Number(valores[sensor]))) {
 
-    }
+            history[sensor].push(Number(valores[sensor]));
 
+        } else {
 
-    if (
-        water.turbidity !== undefined
-    ) {
+            history[sensor].push(null);
 
-        history.turbidity.push(
-            Number(water.turbidity)
-        );
+        }
 
-        history.turbidity =
-            history.turbidity.slice(-12);
+    });
 
-    }
+    // Limita o histórico para não sobrecarregar o navegador
+    history.labels = history.labels.slice(-MAX_HISTORY);
 
-
-    if (
-        water.oxygen !== undefined
-    ) {
-
-        history.oxygen.push(
-            Number(water.oxygen)
-        );
-
-        history.oxygen =
-            history.oxygen.slice(-12);
-
-    }
-
-
-    if (
-        water.conductivity !== undefined
-    ) {
-
-        history.conductivity.push(
-            Number(water.conductivity)
-        );
-
-        history.conductivity =
-            history.conductivity.slice(-12);
-
-    }
-
-
-    if (
-        water.orp !== undefined
-    ) {
-
-        history.orp.push(
-            Number(water.orp)
-        );
-
-        history.orp =
-            history.orp.slice(-12);
-
-    }
+    Object.keys(valores).forEach(sensor => {
+        history[sensor] = history[sensor].slice(-MAX_HISTORY);
+    });
 
 }
 
 
 // ============================================================
-// 14. GRÁFICOS
+// 14. CRIAÇÃO DOS GRÁFICOS
 // ============================================================
 
 const charts = {};
 
+function createChart(id, type, labels, data, label) {
 
-function createChart(
-    id,
-    type,
-    labels,
-    data,
-    label
-) {
+    const canvas = document.getElementById(id);
 
-    const canvas =
-        document.getElementById(id);
-
-
-    if (!canvas) {
+    if (!canvas || typeof Chart === "undefined") {
         return null;
     }
 
+    return new Chart(canvas, {
 
-    if (
-        typeof Chart === "undefined"
-    ) {
+        type: type,
 
-        console.warn(
-            "Chart.js não foi carregado."
-        );
+        data: {
+            labels: labels,
 
-        return null;
+            datasets: [{
+                label: label,
+                data: data,
 
-    }
+                tension: 0.25,
+                borderWidth: 2,
+                pointRadius: 3,
+                pointHoverRadius: 6,
+                fill: false,
+                spanGaps: false
+            }]
+        },
 
+        options: {
 
-    return new Chart(
-        canvas,
-        {
+            responsive: true,
+            maintainAspectRatio: false,
 
-            type: type,
+            animation: false,
 
-            data: {
+            interaction: {
+                intersect: false,
+                mode: "index"
+            },
 
-                labels: labels,
+            scales: {
 
-                datasets: [
-
-                    {
-
-                        label: label,
-
-                        data: data,
-
-                        tension: 0.35,
-
-                        borderWidth: 2,
-
-                        fill: false
-
+                x: {
+                    title: {
+                        display: true,
+                        text: "Horário local da recepção"
                     }
+                },
 
-                ]
+                y: {
+                    beginAtZero: false
+                }
 
             },
 
-            options: {
+            plugins: {
 
-                responsive: true,
+                legend: {
+                    display: true
+                },
 
-                maintainAspectRatio: false,
-
-                plugins: {
-
-                    legend: {
-
-                        display: true
-
+                tooltip: {
+                    callbacks: {
+                        title: function(context) {
+                            return "Recebido às " + context[0].label;
+                        }
                     }
-
                 }
 
             }
 
         }
-    );
+
+    });
 
 }
 
 
 // ============================================================
-// 15. CRIAÇÃO DOS GRÁFICOS
+// 15. INICIALIZAÇÃO DOS GRÁFICOS
 // ============================================================
 
 function inicializarGraficos() {
 
+    charts.main = createChart(
+        "mainChart",
+        "line",
+        history.labels,
+        history.temperature,
+        "Temperatura"
+    );
 
-    charts.main =
-        createChart(
-            "mainChart",
-            "line",
-            labels24,
-            history.temperature,
-            "Temperatura"
-        );
+    charts.water = createChart(
+        "waterChart",
+        "line",
+        history.labels,
+        history.ph,
+        "pH"
+    );
 
+    charts.bar = createChart(
+        "barChart",
+        "bar",
+        [],
+        [],
+        "Coleta"
+    );
 
-    charts.water =
-        createChart(
-            "waterChart",
-            "line",
-            labels24,
-            history.ph,
-            "pH"
-        );
+    charts.donut = createChart(
+        "donutChart",
+        "doughnut",
+        ["Plástico", "Orgânico", "Outros"],
+        [0, 0, 0],
+        "Resíduos"
+    );
 
+    charts.report = createChart(
+        "reportChart",
+        "line",
+        history.labels,
+        history.ph,
+        "pH"
+    );
 
-    charts.bar =
-        createChart(
-            "barChart",
-            "bar",
-            [
-                "01",
-                "02",
-                "03",
-                "04",
-                "05",
-                "06",
-                "07"
-            ],
-            [
-                12,
-                18,
-                22,
-                15,
-                31,
-                27,
-                24
-            ],
-            "kg"
-        );
-
-
-    charts.donut =
-        createChart(
-            "donutChart",
-            "doughnut",
-            [
-                "Plástico",
-                "Orgânico",
-                "Outros"
-            ],
-            [
-                52,
-                28,
-                20
-            ],
-            "Resíduos"
-        );
-
-
-    charts.report =
-        createChart(
-            "reportChart",
-            "line",
-            labels24,
-            history.ph,
-            "pH"
-        );
-
-
-    charts.reportBar =
-        createChart(
-            "reportBar",
-            "bar",
-            [
-                "Seg",
-                "Ter",
-                "Qua",
-                "Qui",
-                "Sex",
-                "Sáb",
-                "Dom"
-            ],
-            [
-                18,
-                22,
-                27,
-                19,
-                31,
-                28,
-                25
-            ],
-            "kg"
-        );
+    charts.reportBar = createChart(
+        "reportBar",
+        "bar",
+        [],
+        [],
+        "Coleta"
+    );
 
 }
 
