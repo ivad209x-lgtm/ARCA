@@ -37,7 +37,7 @@ const firebaseApp = initializeApp(firebaseConfig);
 const database = getDatabase(firebaseApp);
 const auth = getAuth(firebaseApp);
 
-const arcaRef = ref(database, "ARCA");
+const sensoresRef = ref(database, "ARCA/sensores");
 const firebaseConnectionRef = ref(database, ".info/connected");
 
 
@@ -307,7 +307,7 @@ function normalizeTelemetry(data) {
 
     if (!data) return null;
 
-    const sensores = data.sensores || data.water || {};
+    const sensores = data.sensores || data.water || data;
     const robo = data.robo || data.robot || {};
     const gps = data.gps || {};
 
@@ -924,27 +924,27 @@ async function iniciarFirebase() {
         // Não criam pontos no gráfico.
 
         onValue(
-
-            arcaRef,
+            sensoresRef,
 
             snapshot => {
 
-                const data = snapshot.val();
+                const sensores = snapshot.val();
 
-                console.log("Dados atuais recebidos:", data);
+                console.log("SENSORES RECEBIDOS DO FIREBASE:", sensores);
 
-                if (data) {
-                    updateTelemetry(data);
+                if (sensores) {
+                    updateTelemetry({
+                        sensores: sensores
+                    });
                 }
 
             },
 
             error => {
 
-                console.error("Erro ao ler ARCA:", error);
+                console.error("ERRO AO LER SENSORES:", error);
 
             }
-
         );
 
 
