@@ -24,7 +24,7 @@ import {
 // ============================================================
 
 const firebaseConfig = {
-    apiKey: "AIzaSyC1lmcq28WPLftAEyXlQx77kchGn_kuT0",
+    apiKey: "AIzaSyC1lmcq28WPLftAEyXlXQx77kchGn_kuT0",
     authDomain: "projeto-arca-16555.firebaseapp.com",
     databaseURL: "https://projeto-arca-16555-default-rtdb.firebaseio.com",
     projectId: "projeto-arca-16555",
