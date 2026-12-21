@@ -1,12 +1,8 @@
+
 // ============================================================
 // ARCA - SCRIPT PRINCIPAL
-// Firebase + Navegação + Sensores + Gráficos em tempo real
+// Firebase + Navegação + Sensores + Histórico diário
 // Sem modo demonstração e sem leituras simuladas
-// ============================================================
-
-
-// ============================================================
-// 1. FIREBASE
 // ============================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
@@ -23,8 +19,12 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js";
 
 
+// ============================================================
+// 1. FIREBASE
+// ============================================================
+
 const firebaseConfig = {
-    apiKey: "AIzaSyC1lmcq28WPLftAEyXlXqx77kchGn_kuT0",
+    apiKey: "AIzaSyC1lmcq28WPLftAEyXlQx77kchGn_kuT0",
     authDomain: "projeto-arca-16555.firebaseapp.com",
     databaseURL: "https://projeto-arca-16555-default-rtdb.firebaseio.com",
     projectId: "projeto-arca-16555",
@@ -37,32 +37,35 @@ const firebaseApp = initializeApp(firebaseConfig);
 const database = getDatabase(firebaseApp);
 const auth = getAuth(firebaseApp);
 
-console.log("Firebase ARCA inicializado.");
+const arcaRef = ref(database, "ARCA");
+const firebaseConnectionRef = ref(database, ".info/connected");
 
 
 // ============================================================
 // 2. VARIÁVEIS GERAIS
 // ============================================================
 
-let lastTelemetry = null;
 let firebaseConectado = false;
+let lastTelemetry = null;
+let ultimaAtualizacaoESP = null;
 
-const MAX_HISTORY = 1000;
+let historyUnsubscribe = null;
+let currentDayKey = "";
+
+const DEVICE_TIMEOUT = 15000;
 
 
 // ============================================================
-// 3. HISTÓRICO DOS SENSORES
+// 3. HISTÓRICO
 // ============================================================
 
 const history = {
     labels: [],
+    timestamps: [],
     temperature: [],
     ph: [],
-    conductivity: [],
     turbidity: [],
-    oxygen: [],
-    
-    orp: []
+    conductivity: []
 };
 
 
@@ -75,7 +78,8 @@ function fmt(value, decimals = 1) {
     if (
         value === null ||
         value === undefined ||
-        Number.isNaN(Number(value))
+        value === "" ||
+        !Number.isFinite(Number(value))
     ) {
         return "--";
     }
@@ -89,45 +93,129 @@ function fmt(value, decimals = 1) {
 
 function setText(id, value) {
 
-    const element = document.getElementById(id);
-
-    if (element) {
+    document.querySelectorAll(`[id="${id}"]`).forEach(element => {
         element.textContent = value;
-    }
+    });
 
 }
 
 
-function getLocalTime() {
+function getDayKey() {
 
-    return new Date().toLocaleTimeString("pt-BR", {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Manaus",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).formatToParts(new Date());
+
+    const year = parts.find(p => p.type === "year").value;
+    const month = parts.find(p => p.type === "month").value;
+    const day = parts.find(p => p.type === "day").value;
+
+    return `${year}-${month}-${day}`;
+}
+
+
+function formatTime(timestamp) {
+
+    return new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Manaus",
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit"
+    }).format(new Date(timestamp));
+}
+
+
+function formatDateTime(timestamp) {
+
+    if (!timestamp) return "--";
+
+    return new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Manaus",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+    }).format(new Date(timestamp));
+}
+
+
+function setStatus(id, text, online) {
+
+    document.querySelectorAll(`[id="${id}"]`).forEach(element => {
+
+        element.textContent = text;
+
+        element.classList.remove("ok", "warn", "bad");
+
+        element.classList.add(online ? "ok" : "warn");
+
     });
 
 }
 
 
 // ============================================================
-// 5. STATUS DA CONEXÃO
+// 5. STATUS FIREBASE E ESP32
 // ============================================================
 
-function setConnection(status, detail, online = false) {
+function setConnection(connected) {
 
-    setText("connectionStatus", status);
-    setText("connectionDetail", detail);
+    firebaseConectado = connected;
 
     const pill = document.querySelector(".topright .online");
 
     if (pill) {
 
-        pill.textContent = online
-            ? "● SISTEMA ONLINE"
-            : "● SEM CONEXÃO";
+        pill.textContent = connected
+            ? "● FIREBASE CONECTADO"
+            : "● FIREBASE DESCONECTADO";
 
-        pill.classList.toggle("online", online);
+        pill.classList.toggle("online", connected);
 
+    }
+
+    verificarStatusESP();
+}
+
+
+function verificarStatusESP() {
+
+    const agora = Date.now();
+
+    const online = Boolean(
+        ultimaAtualizacaoESP &&
+        agora - ultimaAtualizacaoESP <= DEVICE_TIMEOUT
+    );
+
+    if (online) {
+
+        setText("espStatus", "● ESP32 TRANSMITINDO");
+
+        setStatus("phReadStatus", "ATUALIZADA", true);
+        setStatus("temperatureReadStatus", "ATUALIZADA", true);
+        setStatus("turbidityReadStatus", "ATUALIZADA", true);
+        setStatus("conductivityReadStatus", "ATUALIZADA", true);
+
+    } else {
+
+        setText("espStatus", "● ESP32 SEM TRANSMISSÃO");
+
+        setStatus("phReadStatus", "ÚLTIMA LEITURA", false);
+        setStatus("temperatureReadStatus", "ÚLTIMA LEITURA", false);
+        setStatus("turbidityReadStatus", "ÚLTIMA LEITURA", false);
+        setStatus("conductivityReadStatus", "ÚLTIMA LEITURA", false);
+
+    }
+
+    if (ultimaAtualizacaoESP) {
+        setText("lastReadingTime", formatDateTime(ultimaAtualizacaoESP));
+    } else {
+        setText("lastReadingTime", "Nenhuma leitura registrada");
     }
 
 }
@@ -158,17 +246,9 @@ function showPage(page) {
 
     });
 
-    const crumb = document.getElementById("crumb");
+    setText("crumb", page.toUpperCase());
 
-    if (crumb) {
-        crumb.textContent = page.toUpperCase();
-    }
-
-    const side = document.getElementById("side");
-
-    if (side) {
-        side.classList.remove("open");
-    }
+    document.getElementById("side")?.classList.remove("open");
 
     setTimeout(() => {
         window.dispatchEvent(new Event("resize"));
@@ -192,53 +272,40 @@ document.querySelectorAll(".nav button[data-page]").forEach(button => {
 // 7. MENU MOBILE
 // ============================================================
 
-const hamburger = document.getElementById("hamb");
+document.getElementById("hamb")?.addEventListener("click", () => {
 
-if (hamburger) {
+    document.getElementById("side")?.classList.toggle("open");
 
-    hamburger.addEventListener("click", () => {
-
-        const side = document.getElementById("side");
-
-        if (side) {
-            side.classList.toggle("open");
-        }
-
-    });
-
-}
+});
 
 
 // ============================================================
-// 8. RELÓGIO LOCAL
+// 8. RELÓGIO
 // ============================================================
 
 function atualizarRelogio() {
 
     const clock = document.getElementById("clock");
 
-    if (!clock) {
-        return;
-    }
+    if (!clock) return;
 
-    clock.textContent = new Date().toLocaleTimeString("pt-BR");
+    clock.textContent = new Date().toLocaleTimeString("pt-BR", {
+        timeZone: "America/Manaus"
+    });
 
 }
 
 atualizarRelogio();
-
 setInterval(atualizarRelogio, 1000);
 
 
 // ============================================================
-// 9. NORMALIZAÇÃO DOS DADOS DO FIREBASE
+// 9. NORMALIZAÇÃO DOS DADOS
 // ============================================================
 
 function normalizeTelemetry(data) {
 
-    if (!data) {
-        return null;
-    }
+    if (!data) return null;
 
     const sensores = data.sensores || data.water || {};
     const robo = data.robo || data.robot || {};
@@ -248,90 +315,37 @@ function normalizeTelemetry(data) {
 
         robot: {
 
-            battery:
-                robo.bateria ??
-                robo.battery,
-
-            speed:
-                robo.velocidade ??
-                robo.speed,
-
-            internalTemp:
-                robo.temperaturaInterna ??
-                robo.internalTemp,
-
-            compartment:
-                robo.compartimento ??
-                robo.compartment,
-
-            mode:
-                robo.modo ??
-                robo.mode
+            battery: robo.bateria ?? robo.battery,
+            speed: robo.velocidade ?? robo.speed,
+            internalTemp: robo.temperaturaInterna ?? robo.internalTemp,
+            compartment: robo.compartimento ?? robo.compartment,
+            mode: robo.modo ?? robo.mode
 
         },
 
         water: {
 
-            temperature:
-                sensores.temperatura ??
-                sensores.temperature,
-
-            ph:
-                sensores.ph,
-
-            conductivity:
-                sensores.condutividade ??
-                sensores.conductivity,
-
-            turbidityADC:
-                sensores.turbidez_adc,
-
-            turbidityVoltage:
-                sensores.turbidez_tensao,
-
+            temperature: sensores.temperatura ?? sensores.temperature,
+            ph: sensores.ph,
+            conductivity: sensores.condutividade ?? sensores.conductivity,
             turbidity:
                 sensores.turbidez_ntu ??
                 sensores.turbidez ??
                 sensores.turbidity,
 
-            oxygen:
-                sensores.oxigenio ??
-                sensores.oxygen,
-
-            orp:
-                sensores.orp,
-
-            chlorine:
-                sensores.cloro ??
-                sensores.chlorine,
-
-            fluoride:
-                sensores.fluoreto ??
-                sensores.fluoride
+            timestamp:
+                sensores.timestamp ??
+                sensores.ultima_atualizacao
 
         },
 
         gps: {
 
-            lat:
-                gps.latitude ??
-                gps.lat,
-
-            lon:
-                gps.longitude ??
-                gps.lon,
-
-            speed:
-                gps.velocidade ??
-                gps.speed,
-
-            distance:
-                gps.distancia ??
-                gps.distance,
-
-            satellites:
-                gps.satelites ??
-                gps.satellites
+            lat: gps.latitude ?? gps.lat,
+            lon: gps.longitude ?? gps.lon,
+            speed: gps.velocidade ?? gps.speed,
+            distance: gps.distancia ?? gps.distance,
+            satellites: gps.satelites ?? gps.satellites
 
         }
 
@@ -341,33 +355,14 @@ function normalizeTelemetry(data) {
 
 
 // ============================================================
-// 10. ATUALIZAÇÃO DOS CARDS
+// 10. ATUALIZAÇÃO DOS DADOS NA INTERFACE
 // ============================================================
-
-function atualizarSensorAgua(index, value) {
-
-    const cards = document.querySelectorAll(".sensor-grid .sensor");
-
-    if (!cards[index]) {
-        return;
-    }
-
-    const valueElement = cards[index].querySelector(".value");
-
-    if (valueElement) {
-        valueElement.textContent = value;
-    }
-
-}
-
 
 function updateTelemetry(data) {
 
     const telemetry = normalizeTelemetry(data);
 
-    if (!telemetry) {
-        return;
-    }
+    if (!telemetry) return;
 
     lastTelemetry = telemetry;
 
@@ -376,9 +371,7 @@ function updateTelemetry(data) {
     const gps = telemetry.gps || {};
 
 
-    // --------------------------------------------------------
     // BATERIA
-    // --------------------------------------------------------
 
     if (robot.battery !== undefined) {
 
@@ -391,9 +384,7 @@ function updateTelemetry(data) {
     }
 
 
-    // --------------------------------------------------------
     // VELOCIDADE
-    // --------------------------------------------------------
 
     const speed = robot.speed ?? gps.speed;
 
@@ -407,37 +398,34 @@ function updateTelemetry(data) {
     }
 
 
-    // --------------------------------------------------------
     // TEMPERATURA INTERNA
-    // --------------------------------------------------------
 
     if (robot.internalTemp !== undefined) {
 
-        setText(
-            "internalTemp",
-            fmt(robot.internalTemp, 1) + " °C"
-        );
+        setText("internalTemp", fmt(robot.internalTemp, 1) + " °C");
 
     }
 
 
-    // --------------------------------------------------------
     // COMPARTIMENTO
-    // --------------------------------------------------------
 
     if (robot.compartment !== undefined) {
 
-        setText(
-            "compartmentValue",
-            fmt(robot.compartment, 0) + "%"
-        );
+        setText("compartmentValue", fmt(robot.compartment, 0) + "%");
 
     }
 
 
-    // --------------------------------------------------------
+    // MODO
+
+    if (robot.mode !== undefined) {
+
+        setText("robotMode", String(robot.mode));
+
+    }
+
+
     // TEMPERATURA DA ÁGUA
-    // --------------------------------------------------------
 
     if (water.temperature !== undefined) {
 
@@ -445,16 +433,12 @@ function updateTelemetry(data) {
 
         setText("temperatureValue", value);
         setText("temperatureTableValue", value);
-        setText("temperatureWaterDuplicate", value);
-
-        atualizarSensorAgua(0, value);
+        setText("temperatureWaterValue", value);
 
     }
 
 
-    // --------------------------------------------------------
     // pH
-    // --------------------------------------------------------
 
     if (water.ph !== undefined) {
 
@@ -462,15 +446,12 @@ function updateTelemetry(data) {
 
         setText("phValue", value);
         setText("phTableValue", value);
-
-        atualizarSensorAgua(1, value);
+        setText("phWaterValue", value);
 
     }
 
 
-    // --------------------------------------------------------
-    // CONDUTIVIDADE ELÉTRICA
-    // --------------------------------------------------------
+    // CONDUTIVIDADE
 
     if (water.conductivity !== undefined) {
 
@@ -480,42 +461,10 @@ function updateTelemetry(data) {
         setText("conductivityWaterValue", value);
         setText("conductivityTableValue", value);
 
-        atualizarSensorAgua(3, value);
-
     }
 
 
-    // --------------------------------------------------------
-    // TURBIDEZ ADC
-    // --------------------------------------------------------
-
-    if (water.turbidityADC !== undefined) {
-
-        setText(
-            "turbidityAdcValue",
-            fmt(water.turbidityADC, 0)
-        );
-
-    }
-
-
-    // --------------------------------------------------------
-    // TURBIDEZ TENSÃO
-    // --------------------------------------------------------
-
-    if (water.turbidityVoltage !== undefined) {
-
-        const value = fmt(water.turbidityVoltage, 3) + " V";
-
-        setText("turbidityVoltageValue", value);
-        setText("turbidityVoltageTableValue", value);
-
-    }
-
-
-    // --------------------------------------------------------
     // TURBIDEZ
-    // --------------------------------------------------------
 
     if (water.turbidity !== undefined) {
 
@@ -523,74 +472,12 @@ function updateTelemetry(data) {
 
         setText("turbidityValue", value);
         setText("turbidityTableValue", value);
-
-        atualizarSensorAgua(2, value);
-
-    }
-
-
-    // --------------------------------------------------------
-    // OXIGÊNIO
-    // --------------------------------------------------------
-
-    if (water.oxygen !== undefined) {
-
-        const value = fmt(water.oxygen, 1) + " mg/L";
-
-        setText("oxygenValue", value);
+        setText("turbidityWaterValue", value);
 
     }
 
 
-
-    // --------------------------------------------------------
-    // ORP
-    // --------------------------------------------------------
-
-    if (water.orp !== undefined) {
-
-        const value = fmt(water.orp, 0) + " mV";
-
-        setText("orpValue", value);
-
-        atualizarSensorAgua(5, value);
-
-    }
-
-
-    // --------------------------------------------------------
-    // CLORO
-    // --------------------------------------------------------
-
-    if (water.chlorine !== undefined) {
-
-        const value = fmt(water.chlorine, 2) + " mg/L";
-
-        setText("chlorineValue", value);
-
-        atualizarSensorAgua(6, value);
-
-    }
-
-
-    // --------------------------------------------------------
-    // FLUORETO
-    // --------------------------------------------------------
-
-    if (water.fluoride !== undefined) {
-
-        const value = fmt(water.fluoride, 2) + " mg/L";
-
-        setText("fluorideValue", value);
-
-        atualizarSensorAgua(7, value);
-
-    }
-
-
-    // --------------------------------------------------------
     // GPS
-    // --------------------------------------------------------
 
     if (gps.lat !== undefined) {
 
@@ -626,11 +513,92 @@ function updateTelemetry(data) {
     }
 
 
-    // --------------------------------------------------------
-    // HISTÓRICO E GRÁFICOS
-    // --------------------------------------------------------
+    // HORÁRIO DA ÚLTIMA LEITURA
 
-    adicionarHistorico(water);
+    if (water.timestamp !== undefined && water.timestamp !== null) {
+
+        let timestamp = Number(water.timestamp);
+
+        // Compatibilidade caso o valor esteja em segundos.
+        if (timestamp < 1000000000000) {
+            timestamp *= 1000;
+        }
+
+        if (Number.isFinite(timestamp)) {
+            ultimaAtualizacaoESP = timestamp;
+        }
+
+    }
+
+    verificarStatusESP();
+
+}
+
+
+// ============================================================
+// 11. CARREGAMENTO DO HISTÓRICO DIÁRIO
+// ============================================================
+
+function limparHistoricoLocal() {
+
+    history.labels = [];
+    history.timestamps = [];
+    history.temperature = [];
+    history.ph = [];
+    history.turbidity = [];
+    history.conductivity = [];
+
+}
+
+
+function carregarHistorico(snapshotData) {
+
+    limparHistoricoLocal();
+
+    if (!snapshotData) {
+        atualizarGraficos();
+        return;
+    }
+
+    const registros = Object.values(snapshotData);
+
+    registros.sort((a, b) => {
+        return Number(a.timestamp || 0) - Number(b.timestamp || 0);
+    });
+
+    registros.forEach(registro => {
+
+        if (!registro || !registro.timestamp) return;
+
+        const timestamp = Number(registro.timestamp);
+
+        if (!Number.isFinite(timestamp)) return;
+
+        history.timestamps.push(timestamp);
+        history.labels.push(formatTime(timestamp));
+
+        history.temperature.push(
+            registro.temperatura ?? registro.temperature ?? null
+        );
+
+        history.ph.push(
+            registro.ph ?? null
+        );
+
+        history.turbidity.push(
+            registro.turbidez_ntu ??
+            registro.turbidez ??
+            registro.turbidity ??
+            null
+        );
+
+        history.conductivity.push(
+            registro.condutividade ??
+            registro.conductivity ??
+            null
+        );
+
+    });
 
     atualizarGraficos();
 
@@ -638,60 +606,55 @@ function updateTelemetry(data) {
 
 
 // ============================================================
-// 11. HISTÓRICO DAS LEITURAS
+// 12. LISTENER DO HISTÓRICO
 // ============================================================
 
-function adicionarHistorico(water) {
+function iniciarHistoricoDiario() {
 
-    // Cada atualização recebida do Firebase gera um ponto.
-    // Não descarta valores repetidos.
-    // O horário é o momento local da recepção.
+    const dayKey = getDayKey();
 
-    history.labels.push(getLocalTime());
+    if (dayKey === currentDayKey) return;
 
-    const sensores = [
-        "temperature",
-        "ph",
-        "tds",
-        "turbidity",
-        "oxygen",
-        "conductivity",
-        "orp"
-    ];
+    currentDayKey = dayKey;
 
-    sensores.forEach(sensor => {
+    if (historyUnsubscribe) {
+        historyUnsubscribe();
+        historyUnsubscribe = null;
+    }
 
-        const value = water[sensor];
+    limparHistoricoLocal();
+    atualizarGraficos();
 
-        if (
-            value !== undefined &&
-            value !== null &&
-            !Number.isNaN(Number(value))
-        ) {
+    const dailyHistoryRef = ref(
+        database,
+        `ARCA/historico/${dayKey}`
+    );
 
-            history[sensor].push(Number(value));
+    historyUnsubscribe = onValue(
 
-        } else {
+        dailyHistoryRef,
 
-            history[sensor].push(null);
+        snapshot => {
+
+            console.log("Histórico diário recebido:", dayKey);
+
+            carregarHistorico(snapshot.val());
+
+        },
+
+        error => {
+
+            console.error("Erro ao carregar histórico:", error);
 
         }
 
-    });
-
-
-    // Mantém os arrays com o mesmo tamanho
-    history.labels = history.labels.slice(-MAX_HISTORY);
-
-    sensores.forEach(sensor => {
-        history[sensor] = history[sensor].slice(-MAX_HISTORY);
-    });
+    );
 
 }
 
 
 // ============================================================
-// 12. GRÁFICOS
+// 13. GRÁFICOS
 // ============================================================
 
 const charts = {};
@@ -701,37 +664,27 @@ function createChart(id, type, labels, data, label) {
 
     const canvas = document.getElementById(id);
 
-    if (!canvas) {
+    if (!canvas || typeof Chart === "undefined") {
         return null;
-    }
-
-    if (typeof Chart === "undefined") {
-
-        console.error("Chart.js não foi carregado.");
-
-        return null;
-
     }
 
     return new Chart(canvas, {
 
-        type: type,
+        type,
 
         data: {
 
-            labels: labels,
+            labels,
 
             datasets: [{
 
-                label: label,
-                data: data,
+                label,
+                data,
 
                 tension: 0.25,
                 borderWidth: 2,
-
-                pointRadius: 3,
-                pointHoverRadius: 6,
-
+                pointRadius: 2,
+                pointHoverRadius: 5,
                 fill: false,
                 spanGaps: false
 
@@ -743,7 +696,6 @@ function createChart(id, type, labels, data, label) {
 
             responsive: true,
             maintainAspectRatio: false,
-
             animation: false,
 
             interaction: {
@@ -757,15 +709,13 @@ function createChart(id, type, labels, data, label) {
 
                     title: {
                         display: true,
-                        text: "Horário local da recepção"
+                        text: "Horário de Manaus"
                     }
 
                 },
 
                 y: {
-
                     beginAtZero: false
-
                 }
 
             },
@@ -780,10 +730,8 @@ function createChart(id, type, labels, data, label) {
 
                     callbacks: {
 
-                        title: function(context) {
-
-                            return "Recebido às " + context[0].label;
-
+                        title: context => {
+                            return "Horário: " + context[0].label;
                         }
 
                     }
@@ -800,7 +748,7 @@ function createChart(id, type, labels, data, label) {
 
 
 // ============================================================
-// 13. INICIALIZAÇÃO DOS GRÁFICOS
+// 14. INICIALIZAÇÃO DOS GRÁFICOS
 // ============================================================
 
 function inicializarGraficos() {
@@ -810,7 +758,7 @@ function inicializarGraficos() {
         "line",
         history.labels,
         history.temperature,
-        "Temperatura"
+        "Temperatura (°C)"
     );
 
     charts.water = createChart(
@@ -853,112 +801,76 @@ function inicializarGraficos() {
         "Resíduos"
     );
 
+    atualizarGraficos();
+
 }
 
 
 // ============================================================
-// 14. ATUALIZAÇÃO DOS GRÁFICOS
+// 15. ATUALIZAÇÃO DOS GRÁFICOS
 // ============================================================
 
 function atualizarGraficos() {
 
-    // --------------------------------------------------------
+    const chartMetric = document.getElementById("chartMetric")?.value;
+    const waterMetric = document.getElementById("waterMetric")?.value;
+
+    const metrics = {
+
+        "Temperatura": {
+            data: history.temperature,
+            label: "Temperatura (°C)"
+        },
+
+        "pH": {
+            data: history.ph,
+            label: "pH"
+        },
+
+        "Turbidez": {
+            data: history.turbidity,
+            label: "Turbidez (NTU)"
+        },
+
+        "Condutividade": {
+            data: history.conductivity,
+            label: "Condutividade (µS/cm)"
+        }
+
+    };
+
+
     // DASHBOARD
-    // --------------------------------------------------------
 
     if (charts.main) {
 
-        const metric = document.getElementById("chartMetric")?.value;
-
-        let data = history.temperature;
-        let label = "Temperatura (°C)";
-
-        if (metric === "pH") {
-
-            data = history.ph;
-            label = "pH";
-
-        } else if (metric === "Turbidez") {
-
-            data = history.turbidity;
-            label = "Turbidez (NTU)";
-
-        } else if (metric === "Condutividade") {
-
-            data = history.conductivity;
-            label = "Condutividade (µS/cm)";
-
-        } else if (metric === "Oxigênio dissolvido") {
-
-            data = history.oxygen;
-            label = "Oxigênio dissolvido";
-
-        } else if (metric === "ORP") {
-
-            data = history.orp;
-            label = "ORP (mV)";
-
-        }
+        const selected = metrics[chartMetric] || metrics["Temperatura"];
 
         charts.main.data.labels = history.labels;
-        charts.main.data.datasets[0].data = data;
-        charts.main.data.datasets[0].label = label;
+        charts.main.data.datasets[0].data = selected.data;
+        charts.main.data.datasets[0].label = selected.label;
 
         charts.main.update();
 
     }
 
 
-    // --------------------------------------------------------
     // QUALIDADE DA ÁGUA
-    // --------------------------------------------------------
 
     if (charts.water) {
 
-        const metric = document.getElementById("waterMetric")?.value;
-
-        let data = history.ph;
-        let label = "pH";
-
-        if (metric === "Temperatura") {
-
-            data = history.temperature;
-            label = "Temperatura (°C)";
-
-        } else if (metric === "Turbidez") {
-
-            data = history.turbidity;
-            label = "Turbidez (NTU)";
-       
-        } else if (metric === "Condutividade") {
-
-            data = history.conductivity;
-            label = "Condutividade";
-
-        } else if (metric === "O₂ dissolvido") {
-
-            data = history.oxygen;
-            label = "Oxigênio dissolvido";
-
-        } else if (metric === "ORP") {
-
-            data = history.orp;
-            label = "ORP (mV)";
-
-        }
+        const selected = metrics[waterMetric] || metrics["pH"];
 
         charts.water.data.labels = history.labels;
-        charts.water.data.datasets[0].data = data;
-        charts.water.data.datasets[0].label = label;
+        charts.water.data.datasets[0].data = selected.data;
+        charts.water.data.datasets[0].label = selected.label;
 
         charts.water.update();
 
     }
 
 
-    // --------------------------------------------------------
     // RELATÓRIOS
-    // --------------------------------------------------------
 
     if (charts.report) {
 
@@ -973,7 +885,7 @@ function atualizarGraficos() {
 
 
 // ============================================================
-// 15. SELETORES DOS GRÁFICOS
+// 16. SELETORES DOS GRÁFICOS
 // ============================================================
 
 document.getElementById("chartMetric")?.addEventListener(
@@ -988,11 +900,8 @@ document.getElementById("waterMetric")?.addEventListener(
 
 
 // ============================================================
-// 16. FIREBASE - RECEBER DADOS REAIS
+// 17. CONEXÃO COM O FIREBASE
 // ============================================================
-
-const arcaRef = ref(database, "ARCA");
-
 
 async function iniciarFirebase() {
 
@@ -1002,6 +911,18 @@ async function iniciarFirebase() {
 
         console.log("Site autenticado no Firebase.");
 
+        // Estado da conexão do navegador com o Firebase.
+
+        onValue(firebaseConnectionRef, snapshot => {
+
+            setConnection(snapshot.val() === true);
+
+        });
+
+
+        // Dados atuais: atualizam os cards.
+        // Não criam pontos no gráfico.
+
         onValue(
 
             arcaRef,
@@ -1010,55 +931,32 @@ async function iniciarFirebase() {
 
                 const data = snapshot.val();
 
-                console.log("Atualização recebida do Firebase:", data);
+                console.log("Dados atuais recebidos:", data);
 
-                if (!data) {
-
-                    setConnection(
-                        "FIREBASE CONECTADO",
-                        "Conectado, mas ainda não existem dados em /ARCA.",
-                        true
-                    );
-
-                    return;
-
+                if (data) {
+                    updateTelemetry(data);
                 }
-
-                firebaseConectado = true;
-
-                updateTelemetry(data);
-
-                setConnection(
-                    "FIREBASE CONECTADO",
-                    "Recebendo dados reais dos sensores pelo Firebase.",
-                    true
-                );
 
             },
 
             error => {
 
-                console.error("Erro no Firebase:", error);
-
-                setConnection(
-                    "ERRO NO FIREBASE",
-                    "Não foi possível ler o Realtime Database.",
-                    false
-                );
+                console.error("Erro ao ler ARCA:", error);
 
             }
 
         );
 
+
+        // Histórico: carrega os registros persistentes do dia.
+
+        iniciarHistoricoDiario();
+
     } catch (error) {
 
         console.error("Erro de autenticação:", error);
 
-        setConnection(
-            "ERRO DE AUTENTICAÇÃO",
-            "Verifique se o login anônimo está habilitado no Firebase.",
-            false
-        );
+        setConnection(false);
 
     }
 
@@ -1066,24 +964,14 @@ async function iniciarFirebase() {
 
 
 // ============================================================
-// 17. CONTROLES DO ROBÔ
+// 18. CONTROLES DO ROBÔ
 // ============================================================
-
-// O site não envia comandos diretamente ao Firebase.
-// Para isso é necessário implementar um canal de comando
-// específico entre o painel e a ESP32.
 
 function sendRobotCommand(command) {
 
     console.warn(
         "Canal de comandos do robô não configurado.",
         command
-    );
-
-    setConnection(
-        "SENSORES ONLINE",
-        "Leituras disponíveis. Canal de comandos do robô não configurado.",
-        true
     );
 
     return false;
@@ -1094,19 +982,15 @@ function sendRobotCommand(command) {
 const controlButtons = document.querySelectorAll(".control button");
 
 const commands = [
-
     "forward-left",
     "forward",
     "forward-right",
-
     "left",
     "stop",
     "right",
-
     "back-left",
     "backward",
     "back-right"
-
 ];
 
 
@@ -1114,9 +998,7 @@ controlButtons.forEach((button, index) => {
 
     button.addEventListener("click", () => {
 
-        const command = commands[index];
-
-        sendRobotCommand(command);
+        sendRobotCommand(commands[index]);
 
     });
 
@@ -1124,27 +1006,21 @@ controlButtons.forEach((button, index) => {
 
 
 // ============================================================
-// 18. PARADA DE EMERGÊNCIA
+// 19. PARADA DE EMERGÊNCIA
 // ============================================================
 
-const emergency = document.querySelector(".emergency");
+document.querySelector(".emergency")?.addEventListener("click", () => {
 
-if (emergency) {
+    alert(
+        "O canal de comandos do robô não está configurado. " +
+        "Nenhum comando foi enviado."
+    );
 
-    emergency.onclick = () => {
-
-        alert(
-            "O canal de comandos do robô não está configurado. " +
-            "Nenhum comando foi enviado."
-        );
-
-    };
-
-}
+});
 
 
 // ============================================================
-// 19. FILTROS DOS RELATÓRIOS
+// 20. FILTROS DOS RELATÓRIOS
 // ============================================================
 
 document.querySelectorAll(".reportfilters .btn").forEach(button => {
@@ -1163,7 +1039,7 @@ document.querySelectorAll(".reportfilters .btn").forEach(button => {
 
 
 // ============================================================
-// 20. INICIALIZAÇÃO
+// 21. INICIALIZAÇÃO
 // ============================================================
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -1173,6 +1049,14 @@ document.addEventListener("DOMContentLoaded", () => {
     inicializarGraficos();
 
     iniciarFirebase();
+
+    // Verifica se a ESP32 deixou de transmitir.
+
+    setInterval(verificarStatusESP, 2000);
+
+    // Detecta a virada do dia em Manaus.
+
+    setInterval(iniciarHistoricoDiario, 10000);
 
 });
 

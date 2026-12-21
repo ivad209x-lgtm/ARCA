@@ -30,7 +30,7 @@
 </aside>
 
 <main>
- <div class="top"><div style="display:flex;gap:10px;align-items:center"><button class="hamb" id="hamb">☰</button><span class="crumb">ARCA / <span id="crumb">DASHBOARD</span></span></div><div class="topright"><span class="pill">🕒 <span id="clock">--:--:--</span></span><span class="pill">🔋 <span id="topBattery">--</span></span><span class="pill online">● AGUARDANDO DADOS</span></div></div>
+ <div class="top"><div style="display:flex;gap:10px;align-items:center"><button class="hamb" id="hamb">☰</button><span class="crumb">ARCA / <span id="crumb">DASHBOARD</span></span></div><div class="topright"><span class="pill">🕒 <span id="clock">--:--:--</span></span><span class="pill">🔋 <span id="topBattery">--</span></span><span class="pill online">● FIREBASE AGUARDANDO</span><span class="pill" id="espStatus">● ESP32 AGUARDANDO</span></div>
 
 
  <section class="page active" id="page-dashboard">
@@ -41,7 +41,6 @@
    <div class="card"><div class="label">pH</div><div class="value" id="phValue">--</div><div class="sub ok">● NORMAL</div></div>
    <div class="card"><div class="label">Turbidez</div><div class="value" id="turbidityValue">-- NTU</div><div class="sub ok">● NORMAL</div></div>
    <div class="card"><div class="label">Condutividade</div><div class="value" id="conductivityValue">-- µS/cm</div><div class="sub">Condutividade elétrica da água</div></div>
-   <div class="card"><div class="label">Turbidez ADC</div><div class="value" id="turbidityAdcValue">--</div><div class="sub">Leitura bruta do sensor</div></div>
   </div>
   <div class="grid two">
    <div class="card chartbox"><div class="head"><b>Qualidade da água — últimas 24 horas</b><select class="select" id="chartMetric"><option>Temperatura</option><option>pH</option><option>Turbidez</option><option>Condutividade</option><option>Oxigênio dissolvido</option><option>ORP</option></select></div><canvas id="mainChart"></canvas></div>
@@ -63,19 +62,87 @@
  <section class="page" id="page-water">
   <div class="title"><div><div class="label">SENSORES</div><h1>Qualidade da Água</h1><p>Leituras ambientais e indicadores de condição.</p></div></div>
   <div class="grid sensor-grid">
-   <div class="card sensor"><div class="label">Temperatura</div><div class="value">-- °C</div><div class="range"><i style="width:48%"></i></div><div class="sub">Mín 20° · Máx 60° · <span class="ok">NORMAL</span></div></div>
-   <div class="card sensor"><div class="label">pH</div><div class="value">--</div><div class="range"><i style="width:51%"></i></div><div class="sub">Faixa 6,0–9,5 · <span class="ok">NORMAL</span></div></div>
-   <div class="card sensor"><div class="label">Turbidez</div><div class="value">-- NTU</div><div class="range"><i style="width:26%"></i></div><div class="sub">Referência &lt; 5 NTU · <span class="ok">NORMAL</span></div></div>
-   <div class="card sensor"><div class="label">Condutividade</div><div class="value" id="conductivityWaterValue">-- µS/cm</div><div class="range"><i style="width:0%"></i></div><div class="sub">Condutividade elétrica · <span class="ok">LEITURA</span></div></div>   
-   <div class="card sensor"><div class="label">Turbidez ADC</div><div class="value" id="turbidityAdcValue">--</div><div class="range"><i style="width:0%"></i></div><div class="sub">Leitura bruta · <span class="ok">LEITURA</span></div></div>
-   <div class="card sensor"><div class="label">Turbidez tensão</div><div class="value" id="turbidityVoltageValue">-- V</div><div class="range"><i style="width:0%"></i></div><div class="sub">Tensão lida pelo ESP32</div></div>
-   <div class="card sensor"><div class="label">Status Firebase</div><div class="value">--</div><div class="range"><i style="width:100%"></i></div><div class="sub">Dados em tempo real</div></div>
-   <div class="card sensor"><div class="label">Temperatura</div><div class="value" id="temperatureWaterDuplicate">-- °C</div><div class="range"><i style="width:0%"></i></div><div class="sub">Leitura do DS18B20</div></div>
+
+  <div class="card sensor">
+    <div class="label">Temperatura</div>
+    <div class="value" id="temperatureWaterValue">-- °C</div>
+    <div class="range"><i style="width:0%"></i></div>
+    <div class="sub">Leitura do DS18B20</div>
   </div>
+
+  <div class="card sensor">
+    <div class="label">pH</div>
+    <div class="value" id="phWaterValue">--</div>
+    <div class="range"><i style="width:0%"></i></div>
+    <div class="sub">Leitura do sensor de pH</div>
+  </div>
+
+  <div class="card sensor">
+    <div class="label">Turbidez</div>
+    <div class="value" id="turbidityWaterValue">-- NTU</div>
+    <div class="range"><i style="width:0%"></i></div>
+    <div class="sub">Turbidez estimada da água</div>
+  </div>
+
+  <div class="card sensor">
+    <div class="label">Condutividade</div>
+    <div class="value" id="conductivityWaterValue">-- µS/cm</div>
+    <div class="range"><i style="width:0%"></i></div>
+    <div class="sub">Condutividade elétrica da água</div>
+  </div>
+
+</div>
   <div class="grid two">
-   <div class="card chartbox"><div class="head"><b>Histórico de parâmetros</b><select class="select" id="waterMetric"><option>pH</option><option>Temperatura</option><option>Turbidez</option><option>Condutividade</option><option>O₂ dissolvido</option><option>ORP</option></select></div><canvas id="waterChart"></canvas></div>
-   <div class="card"><div class="head"><b>Últimas leituras</b></div><table class="table"><tr><th>Parâmetro</th><th>Atual</th><th>Status</th></tr><tr><td>pH</td><td id="phTableValue">--</td><td class="ok">RECEBENDO</td></tr><tr><td>Temperatura</td><td id="temperatureTableValue">-- °C</td><td class="ok">RECEBENDO</td></tr><tr><td>Turbidez</td><td id="turbidityTableValue">-- NTU</td><td class="ok">RECEBENDO</td></tr><tr><td>Condutividade</td><td id="conductivityTableValue">-- µS/cm</td><td class="ok">RECEBENDO</td></tr><tr><td>Turbidez tensão</td><td id="turbidityVoltageTableValue">-- V</td><td class="ok">RECEBENDO</td></tr></table></div>
+   <div class="card chartbox"><div class="head"><b>Histórico de parâmetros</b><select class="select" id="waterMetric">
+  <option>pH</option>
+  <option>Temperatura</option>
+  <option>Turbidez</option>
+  <option>Condutividade</option>
+</select>
+    </div><canvas id="waterChart"></canvas></div>
+<div class="card">
+  <div class="head">
+    <b>Últimas leituras</b>
+    <span class="tag">AGUARDANDO ESP32</span>
   </div>
+
+  <p class="sub">
+    Última atualização:
+    <strong id="lastReadingTime">Nenhuma leitura registrada</strong>
+  </p>
+
+  <table class="table">
+    <tr>
+      <th>Parâmetro</th>
+      <th>Atual</th>
+      <th>Status</th>
+    </tr>
+
+    <tr>
+      <td>pH</td>
+      <td id="phTableValue">--</td>
+      <td id="phReadStatus" class="warn">AGUARDANDO</td>
+    </tr>
+
+    <tr>
+      <td>Temperatura</td>
+      <td id="temperatureTableValue">-- °C</td>
+      <td id="temperatureReadStatus" class="warn">AGUARDANDO</td>
+    </tr>
+
+    <tr>
+      <td>Turbidez</td>
+      <td id="turbidityTableValue">-- NTU</td>
+      <td id="turbidityReadStatus" class="warn">AGUARDANDO</td>
+    </tr>
+
+    <tr>
+      <td>Condutividade</td>
+      <td id="conductivityTableValue">-- µS/cm</td>
+      <td id="conductivityReadStatus" class="warn">AGUARDANDO</td>
+    </tr>
+  </table>
+</div>
  </section>
 
  <section class="page" id="page-collection">
