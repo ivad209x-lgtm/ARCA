@@ -58,10 +58,10 @@ const history = {
     labels: [],
     temperature: [],
     ph: [],
-    tds: [],
+    conductivity: [],
     turbidity: [],
     oxygen: [],
-    conductivity: [],
+    
     orp: []
 };
 
@@ -279,8 +279,9 @@ function normalizeTelemetry(data) {
             ph:
                 sensores.ph,
 
-            tds:
-                sensores.tds,
+            conductivity:
+                sensores.condutividade ??
+                sensores.conductivity,
 
             turbidityADC:
                 sensores.turbidez_adc,
@@ -296,10 +297,6 @@ function normalizeTelemetry(data) {
             oxygen:
                 sensores.oxigenio ??
                 sensores.oxygen,
-
-            conductivity:
-                sensores.condutividade ??
-                sensores.conductivity,
 
             orp:
                 sensores.orp,
@@ -472,15 +469,16 @@ function updateTelemetry(data) {
 
 
     // --------------------------------------------------------
-    // TDS
+    // CONDUTIVIDADE ELÉTRICA
     // --------------------------------------------------------
 
-    if (water.tds !== undefined) {
+    if (water.conductivity !== undefined) {
 
-        const value = fmt(water.tds, 0) + " ppm";
+        const value = fmt(water.conductivity, 0) + " µS/cm";
 
-        setText("tdsValue", value);
-        setText("tdsTableValue", value);
+        setText("conductivityValue", value);
+        setText("conductivityWaterValue", value);
+        setText("conductivityTableValue", value);
 
         atualizarSensorAgua(3, value);
 
@@ -543,20 +541,6 @@ function updateTelemetry(data) {
 
     }
 
-
-    // --------------------------------------------------------
-    // CONDUTIVIDADE
-    // --------------------------------------------------------
-
-    if (water.conductivity !== undefined) {
-
-        const value = fmt(water.conductivity, 0) + " µS/cm";
-
-        setText("conductivityValue", value);
-
-        atualizarSensorAgua(4, value);
-
-    }
 
 
     // --------------------------------------------------------
@@ -899,20 +883,15 @@ function atualizarGraficos() {
             data = history.turbidity;
             label = "Turbidez (NTU)";
 
-        } else if (metric === "TDS") {
+        } else if (metric === "Condutividade") {
 
-            data = history.tds;
-            label = "TDS (ppm)";
+            data = history.conductivity;
+            label = "Condutividade (µS/cm)";
 
         } else if (metric === "Oxigênio dissolvido") {
 
             data = history.oxygen;
             label = "Oxigênio dissolvido";
-
-        } else if (metric === "Condutividade") {
-
-            data = history.conductivity;
-            label = "Condutividade";
 
         } else if (metric === "ORP") {
 
@@ -950,24 +929,16 @@ function atualizarGraficos() {
 
             data = history.turbidity;
             label = "Turbidez (NTU)";
-
-        } else if (metric === "TDS") {
-
-            data = history.tds;
-            label = "TDS (ppm)";
-
-        } else if (
-            metric === "O₂ dissolvido" ||
-            metric === "Oxigênio dissolvido"
-        ) {
-
-            data = history.oxygen;
-            label = "Oxigênio dissolvido";
-
+       
         } else if (metric === "Condutividade") {
 
             data = history.conductivity;
             label = "Condutividade";
+
+        } else if (metric === "O₂ dissolvido") {
+
+            data = history.oxygen;
+            label = "Oxigênio dissolvido";
 
         } else if (metric === "ORP") {
 
